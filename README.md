@@ -20,15 +20,39 @@
 - 隐私：学习行为数据不出本机；AI 请求不含行为明细；密钥加密存储
 - 范围边界：不含移动端、账号体系与云端同步、社交功能、驱动级强拦截、自研模型
 
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 桌面容器 | Electron 33 |
+| 界面 | React 18 + TypeScript |
+| 构建 | electron-vite + Vite 5 |
+| 进程通信 | contextBridge + ipcMain / ipcRenderer |
+
 ## 目录结构
 
 ```
 .
-├─ docs/         项目文档（立项、范围、需求、分工等）
-├─ src/          源码（待初始化）
-├─ tests/        测试代码与用例
-├─ package.json  依赖与脚本（待初始化）
+├─ docs/                     项目文档（立项、范围、需求、分工）
+├─ src/
+│  ├─ main/                  主进程（窗口、系统能力、业务服务）
+│  ├─ preload/               预加载桥接（暴露白名单 API）
+│  ├─ renderer/              渲染进程（React 界面）
+│  │  ├─ index.html
+│  │  └─ src/                App 与样式
+│  └─ shared/                主/渲染共用类型
+├─ out/                      构建产物（不入库）
+├─ package.json
 └─ README.md
+```
+
+## 本地运行
+
+```bash
+npm install        # 首次安装依赖
+npm run dev        # 开发模式（热更新）
+npm run build      # 类型检查 + 生产构建
+npm run start      # 预览构建产物
 ```
 
 ## 文档索引
