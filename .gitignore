@@ -1,0 +1,52 @@
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+dist-electron/
+out/
+release/
+*.tsbuildinfo
+
+# 缓存
+.cache/
+.vite/
+.turbo/
+.eslintcache
+
+# 环境变量与密钥（禁止提交）
+.env
+.env.*
+!.env.example
+
+# 日志与临时文件
+*.log
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+logs/
+tmp/
+
+# 测试与覆盖率
+coverage/
+.nyc_output/
+
+# 编辑器与 IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 本地数据与备份（用户数据不入库）
+*.db
+*.sqlite
+*.sqlite3
+backup/
+*.backup.zip
