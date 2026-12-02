@@ -67,6 +67,8 @@ npm run start      # 预览构建产物
 | 项目范围说明书 | `docs/01-项目范围说明书.md` |
 | 需求规格说明书 | `docs/02-需求规格说明书.md` |
 | 团队角色与分工表 | `docs/03-团队角色与分工表.md` |
+| 项目进度计划（MS Project 录入用） | `docs/plan/05-项目进度计划.md` |
+| 进度计划配套 CSV | `docs/plan/tasks-msproject.csv` |
 
 ## 团队
 
