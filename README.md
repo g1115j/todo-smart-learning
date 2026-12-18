@@ -69,6 +69,24 @@ npm run start      # 预览构建产物
 | 团队角色与分工表 | `docs/03-团队角色与分工表.md` |
 | 项目进度计划（MS Project 录入用） | `docs/plan/05-项目进度计划.md` |
 | 进度计划配套 CSV | `docs/plan/tasks-msproject.csv` |
+| 干系人登记表 | `docs/plan/06-干系人登记表.md` |
+| WBS 任务工作表 | `docs/plan/07-WBS任务工作表.md` |
+| 成本计划说明书—方法 1（自下而上） | `docs/plan/08-成本计划说明书-方法1.md` |
+| 成本计划说明书—方法 2（类比与三点估算） | `docs/plan/09-成本计划说明书-方法2.md` |
+| 质量计划说明书 | `docs/plan/10-质量计划说明书.md` |
+| 配置管理计划 | `docs/plan/11-配置管理计划.md` |
+| 风险管理计划 | `docs/plan/12-风险管理计划.md` |
+| 项目集成计划 | `docs/plan/13-项目集成计划.md` |
+| 项目数据采集与分析方案 | `docs/plan/14-项目数据采集与分析方案.md` |
+| 核心计划执行控制方案 | `docs/plan/15-核心计划执行控制方案.md` |
+
+## 交付物（Word 文档）
+
+`deliverables/` 目录下为按《【模板】课程设计-个人报告.docx》目录整理的 19 份独立 .docx 及 1 份整合报告，全部黑色字体、Table Grid 黑色线条表格，可由脚本重新生成：
+
+```bash
+python scripts/build_docx.py
+```
 
 ## 团队
 
