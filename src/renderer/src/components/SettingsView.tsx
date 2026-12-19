@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { AppData, AppSettings, CategoryRule, CategoryType, ThemeMode } from '../../../shared/types'
+import type { AppData, AppSettings, CategoryRule, CategoryType } from '../../../shared/types'
 import { uid } from '../../../shared/domain'
+import { THEME_OPTIONS } from '../../../shared/theme'
 
 interface Props {
   data: AppData
@@ -345,18 +346,6 @@ export default function SettingsView({
           <div className="panel-title">系统与常驻（FR-24）</div>
           <div className="form-grid">
             <label className="field">
-              <span>界面主题</span>
-              <select
-                className="input"
-                value={s.theme ?? 'dark'}
-                onChange={(e) => update({ theme: e.target.value as ThemeMode })}
-              >
-                <option value="dark">深色</option>
-                <option value="light">浅色</option>
-                <option value="system">跟随系统</option>
-              </select>
-            </label>
-            <label className="field">
               <span>全局快捷键（开始 / 暂停专注）</span>
               <div className="subtask-editor">
                 <input
@@ -372,6 +361,31 @@ export default function SettingsView({
             </label>
           </div>
           {shortcutMsg && <div className="inline-msg">{shortcutMsg}</div>}
+          <div className="field">
+            <span>界面色调</span>
+            <div className="palette-picker">
+              {THEME_OPTIONS.map((opt) => {
+                const active = (s.theme ?? 'dark') === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={active ? 'palette-option palette-option-active' : 'palette-option'}
+                    aria-pressed={active}
+                    onClick={() => {
+                      update({ theme: opt.value })
+                      onToast(`已切换为“${opt.label}”色调`)
+                    }}
+                  >
+                    <span className="palette-preview" style={{ background: opt.preview }} />
+                    <strong>{opt.label}</strong>
+                    <small>{opt.desc}</small>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="field-hint">也可以使用左侧栏底部的色点快速切换色调，选择会立即生效并自动保存。</p>
+          </div>
           <label className="checkbox-row">
             <input
               type="checkbox"

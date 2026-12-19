@@ -525,7 +525,7 @@ function registerIpc(): void {
     app.setLoginItemSettings({ openAtLogin: enabled })
   })
   ipcMain.handle('app:setTheme', (_event, theme: ThemeMode) => {
-    nativeTheme.themeSource = theme === 'light' ? 'light' : theme === 'dark' ? 'dark' : 'system'
+    nativeTheme.themeSource = theme === 'dark' ? 'dark' : theme === 'system' ? 'system' : 'light'
   })
   ipcMain.handle('app:setShortcut', (_event, accel: string) => registerShortcut(accel))
   ipcMain.handle('app:setTrayPrefs', (_event, prefs: { minimizeToTray: boolean }) => {

@@ -14,7 +14,7 @@ export type Priority = 'high' | 'medium' | 'low'
 export type CategoryType = 'productive' | 'distracting' | 'neutral'
 export type RangeKey = 'day' | 'week' | 'month'
 export type RepeatRule = 'none' | 'daily' | 'weekly'
-export type ThemeMode = 'dark' | 'light' | 'system'
+export type ThemeMode = 'dark' | 'blue' | 'gray' | 'light' | 'green' | 'system'
 
 export interface SubTask {
   id: string

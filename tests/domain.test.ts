@@ -21,6 +21,7 @@ import {
   weekStartKey
 } from '../src/shared/domain'
 import { buildReportHtml, reportFileName } from '../src/shared/report'
+import { THEME_OPTIONS, isValidTheme, resolveTheme } from '../src/shared/theme'
 import type { AppData, CategoryRule, FocusSession, PlanCard } from '../src/shared/types'
 
 const NOW = new Date(2026, 11, 16, 10, 0, 0).getTime() // 2026-12-16 周三
@@ -132,6 +133,33 @@ describe('基础工具函数', () => {
     expect(isWithinDnd('09:00', '09:00', at(9, 0))).toBe(false)
     expect(isWithinDnd('bad', '08:00', at(1, 0))).toBe(false)
     expect(isWithinDnd('25:00', '08:00', at(1, 0))).toBe(false)
+  })
+})
+
+describe('色调主题', () => {
+  it('提供深色/蓝白/灰白/浅色调/护眼绿五种色调', () => {
+    expect(THEME_OPTIONS.map((t) => t.value)).toEqual(['dark', 'blue', 'gray', 'light', 'green'])
+    expect(THEME_OPTIONS.map((t) => t.label)).toEqual(['深色', '蓝白', '灰白', '浅色调', '护眼绿'])
+    for (const opt of THEME_OPTIONS) {
+      expect(opt.dot).toContain('linear-gradient')
+      expect(opt.preview).toContain('linear-gradient')
+    }
+  })
+
+  it('校验主题值并解析 system 主题', () => {
+    expect(isValidTheme('blue')).toBe(true)
+    expect(isValidTheme('green')).toBe(true)
+    expect(isValidTheme('light')).toBe(true)
+    expect(isValidTheme('gray')).toBe(true)
+    expect(isValidTheme('dark')).toBe(true)
+    expect(isValidTheme('purple')).toBe(false)
+    expect(isValidTheme(undefined)).toBe(false)
+    expect(resolveTheme('green', false)).toBe('green')
+    expect(resolveTheme('blue', true)).toBe('blue')
+    expect(resolveTheme('system', true)).toBe('light')
+    expect(resolveTheme('system', false)).toBe('dark')
+    expect(resolveTheme('unknown' as never, true)).toBe('dark')
+    expect(resolveTheme(undefined, false)).toBe('dark')
   })
 })
 

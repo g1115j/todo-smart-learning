@@ -11,6 +11,7 @@ import {
   todayKey,
   uid
 } from '../../shared/domain'
+import { THEME_OPTIONS, isValidTheme, resolveTheme } from '../../shared/theme'
 import PlansView from './components/PlansView'
 import FocusView from './components/FocusView'
 import AiView from './components/AiView'
@@ -50,7 +51,7 @@ function mergeLoaded(loaded: AppData | null, hasKey: boolean): AppData {
       ...ls,
       cooldownUntil: Number(ls?.cooldownUntil) || 0,
       whitelist: Array.isArray(ls?.whitelist) ? ls.whitelist : [],
-      theme: ls?.theme === 'light' || ls?.theme === 'system' ? ls.theme : 'dark',
+      theme: isValidTheme(ls?.theme) ? ls.theme : 'dark',
       minimizeToTray: ls?.minimizeToTray !== false,
       exemptionDailyQuota: Math.min(10, Math.max(0, Number(ls?.exemptionDailyQuota ?? 2))),
       ai: {
@@ -142,17 +143,17 @@ export default function App(): JSX.Element {
     return () => window.clearInterval(id)
   }, [loaded])
 
-  // 主题：深色 / 浅色 / 跟随系统
+  // 主题：深色 / 蓝白 / 灰白 / 浅色调 / 护眼绿（兼容 system 按系统深浅色解析）
   useEffect(() => {
     const theme = data?.settings.theme ?? 'dark'
     const media = window.matchMedia('(prefers-color-scheme: light)')
     const apply = (): void => {
-      const resolved = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme
+      const resolved = resolveTheme(theme, media.matches)
       document.documentElement.dataset.theme = resolved
+      void window.api.setTheme(resolved)
     }
     apply()
     media.addEventListener('change', apply)
-    void window.api.setTheme(theme)
     return () => media.removeEventListener('change', apply)
   }, [data?.settings.theme])
 
@@ -595,7 +596,28 @@ export default function App(): JSX.Element {
               </span>
             </button>
           )}
-          <span>v{info?.appVersion ?? '0.3.0'} · 数据仅存本机</span>
+          <div className="palette-switch">
+            <span className="palette-label">色调</span>
+            <div className="palette-dots">
+              {THEME_OPTIONS.map((opt) => {
+                const active =
+                  resolveTheme(data.settings.theme, window.matchMedia('(prefers-color-scheme: light)').matches) ===
+                  opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={active ? 'palette-dot palette-dot-active' : 'palette-dot'}
+                    style={{ background: opt.dot }}
+                    title={`${opt.label} · ${opt.desc}`}
+                    aria-label={`切换为${opt.label}色调`}
+                    onClick={() => mutate((d) => ({ ...d, settings: { ...d.settings, theme: opt.value } }))}
+                  />
+                )
+              })}
+            </div>
+          </div>
+          <span>v{info?.appVersion ?? '0.4.0'} · 数据仅存本机</span>
         </div>
       </aside>
 
