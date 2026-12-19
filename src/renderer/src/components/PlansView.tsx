@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { AppData, PlanCard, PlanStatus, Priority, SubTask } from '../../../shared/types'
+import type { AppData, PlanCard, PlanStatus, Priority, RepeatRule, SubTask } from '../../../shared/types'
 import { todayKey, uid } from '../../../shared/domain'
 
 interface Props {
@@ -37,6 +37,7 @@ interface FormState {
   priority: Priority
   notes: string
   subtasks: SubTask[]
+  repeat: RepeatRule
   createdAt?: number
   status?: PlanStatus
 }
@@ -49,7 +50,8 @@ function emptyForm(): FormState {
     dueDate: todayKey(),
     priority: 'medium',
     notes: '',
-    subtasks: []
+    subtasks: [],
+    repeat: 'none'
   }
 }
 
@@ -81,8 +83,9 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
   const matchFilters = (card: PlanCard): boolean => {
     if (subjectFilter !== 'all' && card.subject !== subjectFilter) return false
     if (priorityFilter !== 'all' && card.priority !== priorityFilter) return false
-    if (tab === 'today') return card.dueDate <= today && card.status !== 'done'
-    if (tab === 'week') return card.dueDate >= today && card.dueDate <= endOfWeek && card.status !== 'done'
+    const isTemplate = (card.repeat ?? 'none') !== 'none'
+    if (tab === 'today') return card.dueDate <= today && card.status !== 'done' && !isTemplate
+    if (tab === 'week') return card.dueDate >= today && card.dueDate <= endOfWeek && card.status !== 'done' && !isTemplate
     return true
   }
 
@@ -106,6 +109,7 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
       priority: card.priority,
       notes: card.notes,
       subtasks: card.subtasks.map((t) => ({ ...t })),
+      repeat: card.repeat ?? 'none',
       createdAt: card.createdAt,
       status: card.status
     })
@@ -136,6 +140,7 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
       notes: form.notes.trim(),
       status: form.status ?? 'todo',
       subtasks: form.subtasks.slice(0, 20),
+      repeat: form.repeat,
       createdAt: form.createdAt ?? now,
       updatedAt: now
     }
@@ -143,11 +148,23 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
       const exists = d.plans.some((p) => p.id === card.id)
       return {
         ...d,
-        plans: exists ? d.plans.map((p) => (p.id === card.id ? card : p)) : [card, ...d.plans]
+        plans: exists
+          ? d.plans.map((p) =>
+              p.id === card.id ? { ...card, templateId: p.templateId, instanceKey: p.instanceKey } : p
+            )
+          : [card, ...d.plans]
       }
     })
     setForm(null)
-    onToast(form.id ? '计划卡片已更新' : '计划卡片已创建')
+    onToast(form.id ? '计划卡片已更新' : card.repeat !== 'none' ? '计划卡片已创建并设为周期重复' : '计划卡片已创建')
+  }
+
+  const stopRepeat = (card: PlanCard): void => {
+    onMutate((d) => ({
+      ...d,
+      plans: d.plans.map((p) => (p.id === card.id ? { ...p, repeat: 'none', updatedAt: Date.now() } : p))
+    }))
+    onToast(`已关闭“${card.title}”的周期重复，历史实例保留`)
   }
 
   const removeCard = (card: PlanCard): void => {
@@ -216,6 +233,9 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
           <span className="tag tag-subject">{card.subject || '通用'}</span>
           <span className="plan-target">目标 {card.targetMinutes} 分钟</span>
           {card.status === 'done' && <span className="tag tag-done">已完成</span>}
+          {card.repeat === 'daily' && <span className="tag tag-repeat">每日重复模板</span>}
+          {card.repeat === 'weekly' && <span className="tag tag-repeat">每周重复模板</span>}
+          {card.templateId && <span className="tag tag-instance">重复实例</span>}
         </div>
         {card.notes && <p className="plan-notes">{card.notes}</p>}
         <div className="progress">
@@ -245,6 +265,11 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
           <button className="btn btn-small" type="button" onClick={() => openEdit(card)}>
             编辑
           </button>
+          {(card.repeat === 'daily' || card.repeat === 'weekly') && (
+            <button className="btn btn-small" type="button" onClick={() => stopRepeat(card)}>
+              关闭重复
+            </button>
+          )}
           <button className="btn btn-small btn-danger" type="button" onClick={() => removeCard(card)}>
             删除
           </button>
@@ -448,6 +473,25 @@ export default function PlansView({ data, onMutate, onStartFocus, onToast }: Pro
                   </select>
                 </label>
               </div>
+              <div className="form-grid">
+                <label className="field">
+                  <span>周期重复</span>
+                  <select
+                    className="input"
+                    value={form.repeat}
+                    onChange={(e) => setForm({ ...form, repeat: e.target.value as RepeatRule })}
+                  >
+                    <option value="none">不重复</option>
+                    <option value="daily">每日重复（自动生成当日实例）</option>
+                    <option value="weekly">每周重复（自动生成本周实例）</option>
+                  </select>
+                </label>
+              </div>
+              {form.repeat !== 'none' && (
+                <p className="field-hint">
+                  该卡片将作为重复模板，每日/每周自动生成一张待办实例（已生成的历史实例不受影响），可随时点击“关闭重复”停止生成。
+                </p>
+              )}
               <label className="field">
                 <span>备注</span>
                 <textarea

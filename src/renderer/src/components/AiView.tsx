@@ -115,6 +115,7 @@ export default function AiView({ data, hasAiKey, onKeyChange, onMutate, onToast 
   const [chatInput, setChatInput] = useState('')
   const [chatCardId, setChatCardId] = useState('')
   const [chatSending, setChatSending] = useState(false)
+  const [streamText, setStreamText] = useState('')
 
   const sendChat = async (): Promise<void> => {
     const text = chatInput.trim()
@@ -128,6 +129,7 @@ export default function AiView({ data, hasAiKey, onKeyChange, onMutate, onToast 
     onMutate((d) => ({ ...d, chat: [...d.chat, userMsg] }))
     setChatInput('')
     setChatSending(true)
+    setStreamText('')
     const card = chatCardId ? data.plans.find((p) => p.id === chatCardId) : undefined
     const system = [
       '你是“TODO 智能学习分析系统”内置的中文学习助手。回答务必简洁、可执行，使用简体中文。',
@@ -139,12 +141,16 @@ export default function AiView({ data, hasAiKey, onKeyChange, onMutate, onToast 
       .filter(Boolean)
       .join('\n')
     const history = [...data.chat, userMsg].slice(-12).map((m) => ({ role: m.role, content: m.content }))
-    const res = await window.api.aiCall({
-      ...aiReqBase(),
-      messages: [{ role: 'system', content: system }, ...history],
-      maxTokens: 1200
-    })
+    const res = await window.api.aiStream(
+      {
+        ...aiReqBase(),
+        messages: [{ role: 'system', content: system }, ...history],
+        maxTokens: 1200
+      },
+      (delta) => setStreamText((prev) => prev + delta)
+    )
     setChatSending(false)
+    setStreamText('')
     if (!res.ok || !res.text) {
       setError(res.error || 'AI 请求失败')
       return
@@ -398,7 +404,12 @@ export default function AiView({ data, hasAiKey, onKeyChange, onMutate, onToast 
                 </div>
               ))
             )}
-            {chatSending && <div className="chat-msg chat-ai"><div className="chat-bubble">正在生成回答…</div></div>}
+            {chatSending && (
+              <div className="chat-msg chat-ai">
+                <div className="chat-role">AI 生成</div>
+                <div className="chat-bubble chat-streaming">{streamText || '正在生成回答…'}</div>
+              </div>
+            )}
           </div>
           <div className="chat-input-row">
             <textarea

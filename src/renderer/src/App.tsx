@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ActiveTimer, AppData, AppInfo, FocusSession } from '../../shared/types'
-import { classifyForeground, createDefaultData, formatClock, todayKey, uid } from '../../shared/domain'
+import type { ActiveTimer, AppData, AppInfo, ExemptionRecord, FocusSession } from '../../shared/types'
+import {
+  classifyForeground,
+  countExemptionsToday,
+  createDefaultData,
+  ensureRecurringInstances,
+  formatClock,
+  isWithinDnd,
+  pruneOldData,
+  todayKey,
+  uid
+} from '../../shared/domain'
 import PlansView from './components/PlansView'
 import FocusView from './components/FocusView'
 import AiView from './components/AiView'
@@ -25,9 +35,14 @@ function mergeLoaded(loaded: AppData | null, hasKey: boolean): AppData {
   const ls = loaded.settings
   return {
     version: base.version,
-    plans: Array.isArray(loaded.plans) ? loaded.plans : [],
+    plans: (Array.isArray(loaded.plans) ? loaded.plans : []).map((p) => ({
+      ...p,
+      subtasks: Array.isArray(p.subtasks) ? p.subtasks : [],
+      repeat: p.repeat === 'daily' || p.repeat === 'weekly' ? p.repeat : 'none'
+    })),
     sessions: Array.isArray(loaded.sessions) ? loaded.sessions : [],
     interruptions: Array.isArray(loaded.interruptions) ? loaded.interruptions : [],
+    exemptions: Array.isArray(loaded.exemptions) ? loaded.exemptions : [],
     rules: Array.isArray(loaded.rules) ? loaded.rules : [],
     chat: Array.isArray(loaded.chat) ? loaded.chat : [],
     settings: {
@@ -35,6 +50,9 @@ function mergeLoaded(loaded: AppData | null, hasKey: boolean): AppData {
       ...ls,
       cooldownUntil: Number(ls?.cooldownUntil) || 0,
       whitelist: Array.isArray(ls?.whitelist) ? ls.whitelist : [],
+      theme: ls?.theme === 'light' || ls?.theme === 'system' ? ls.theme : 'dark',
+      minimizeToTray: ls?.minimizeToTray !== false,
+      exemptionDailyQuota: Math.min(10, Math.max(0, Number(ls?.exemptionDailyQuota ?? 2))),
       ai: {
         ...base.settings.ai,
         ...(ls?.ai ?? {}),
@@ -42,6 +60,11 @@ function mergeLoaded(loaded: AppData | null, hasKey: boolean): AppData {
       }
     }
   }
+}
+
+function normalizeData(data: AppData): AppData {
+  const cleaned = pruneOldData(data)
+  return ensureRecurringInstances(cleaned)
 }
 
 export default function App(): JSX.Element {
@@ -52,7 +75,9 @@ export default function App(): JSX.Element {
   const [timer, setTimer] = useState<ActiveTimer | null>(null)
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [toast, setToast] = useState('')
+  const [undoSnapshot, setUndoSnapshot] = useState<AppData | null>(null)
 
+  const undoTimerRef = useRef<number | undefined>(undefined)
   const toastTimerRef = useRef<number | undefined>(undefined)
   const lockVisibleRef = useRef(false)
   const lastInterruptRef = useRef<{ app: string; at: number } | null>(null)
@@ -77,7 +102,7 @@ export default function App(): JSX.Element {
       .then((res) => {
         if (!alive) return
         setHasAiKey(res.hasAiKey)
-        setData(mergeLoaded(res.data, res.hasAiKey))
+        setData(normalizeData(mergeLoaded(res.data, res.hasAiKey)))
         setLoaded(true)
       })
       .catch(() => {
@@ -103,6 +128,69 @@ export default function App(): JSX.Element {
     }, 400)
     return () => window.clearTimeout(id)
   }, [data, loaded])
+
+  // 跨日刷新：周期重复实例生成与数据保留期清理
+  useEffect(() => {
+    if (!loaded) return
+    const id = window.setInterval(() => {
+      setData((prev) => {
+        if (!prev) return prev
+        const next = normalizeData(prev)
+        return next === prev ? prev : next
+      })
+    }, 60000)
+    return () => window.clearInterval(id)
+  }, [loaded])
+
+  // 主题：深色 / 浅色 / 跟随系统
+  useEffect(() => {
+    const theme = data?.settings.theme ?? 'dark'
+    const media = window.matchMedia('(prefers-color-scheme: light)')
+    const apply = (): void => {
+      const resolved = theme === 'system' ? (media.matches ? 'light' : 'dark') : theme
+      document.documentElement.dataset.theme = resolved
+    }
+    apply()
+    media.addEventListener('change', apply)
+    void window.api.setTheme(theme)
+    return () => media.removeEventListener('change', apply)
+  }, [data?.settings.theme])
+
+  // 托盘最小化偏好同步
+  useEffect(() => {
+    if (!loaded) return
+    void window.api.setTrayPrefs({ minimizeToTray: data?.settings.minimizeToTray ?? true })
+  }, [loaded, data?.settings.minimizeToTray])
+
+  // 全局快捷键注册（失败时提示占用）
+  useEffect(() => {
+    if (!loaded || !data) return
+    let alive = true
+    window.api
+      .setShortcut(data.settings.globalShortcut ?? '')
+      .then((res) => {
+        if (alive && !res.ok) showToast(res.error ?? '全局快捷键注册失败')
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [loaded, data?.settings.globalShortcut])
+
+  // 托盘状态与提示同步
+  useEffect(() => {
+    window.api.updateTray(
+      timer
+        ? {
+            active: true,
+            phase: timer.phase,
+            running: timer.running,
+            remaining: timer.remaining,
+            deepFocus: timer.deepFocus
+          }
+        : { active: false, phase: 'focus', running: false, remaining: 0, deepFocus: false }
+    )
+  }, [timer])
 
   function finishSession(t: ActiveTimer, completed: boolean, reason?: string): void {
     const end = Date.now()
@@ -172,7 +260,7 @@ export default function App(): JSX.Element {
           remaining: breakSec,
           running: true
         })
-        if (settings?.remindersEnabled) {
+        if (settings?.remindersEnabled && !(settings.dndEnabled && isWithinDnd(settings.dndStart, settings.dndEnd))) {
           void window.api.notify('休息护眼提醒', '已完成一个专注周期，起身活动、远眺 20 秒吧。')
         }
       } else {
@@ -293,15 +381,20 @@ export default function App(): JSX.Element {
     const check = (): void => {
       const d = stateRef.current.data
       if (!d || !d.settings.remindersEnabled) return
+      if (d.settings.dndEnabled && isWithinDnd(d.settings.dndStart, d.settings.dndEnd)) return
       const now = new Date()
       const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
       if (hhmm < d.settings.startReminderTime) return
       const key = todayKey()
       if (notifiedReminderRef.current === key) return
-      const pending = d.plans.filter((p) => p.status !== 'done' && p.dueDate <= key)
+      const pending = d.plans.filter((p) => p.status !== 'done' && p.dueDate <= key && p.repeat === 'none')
       if (pending.length > 0) {
         notifiedReminderRef.current = key
-        void window.api.notify('今日学习计划提醒', `还有 ${pending.length} 项计划待完成，建议现在开始一段专注。`)
+        void window.api.notify(
+          '今日学习计划提醒',
+          `还有 ${pending.length} 项计划待完成，点击通知可直接开始「${pending[0].title}」的专注会话。`,
+          pending[0].id
+        )
       }
     }
     check()
@@ -364,6 +457,97 @@ export default function App(): JSX.Element {
     finishSession(t, false, reason)
   }
 
+  const grantExemption = (appName: string, reason: string): boolean => {
+    const d = stateRef.current.data
+    const t = stateRef.current.timer
+    if (!d || !t) return false
+    const name = appName.trim().toLowerCase().replace(/\.exe$/i, '')
+    if (!name) {
+      showToast('请填写要申请豁免的应用进程名')
+      return false
+    }
+    if (!reason.trim()) {
+      showToast('请填写临时豁免的使用理由')
+      return false
+    }
+    if (t.whitelist.some((w) => w.toLowerCase().replace(/\.exe$/i, '') === name)) {
+      showToast('该应用已在本次会话白名单中')
+      return false
+    }
+    const quota = Math.max(0, d.settings.exemptionDailyQuota ?? 2)
+    const used = countExemptionsToday(d)
+    if (used >= quota) {
+      showToast(`今日临时豁免配额已用尽（每日 ${quota} 次）`)
+      return false
+    }
+    const record: ExemptionRecord = {
+      id: uid('exm'),
+      sessionId: t.sessionId,
+      at: Date.now(),
+      date: todayKey(),
+      appName: name,
+      reason: reason.trim()
+    }
+    setTimer((prev) =>
+      prev && prev.sessionId === t.sessionId ? { ...prev, whitelist: [...prev.whitelist, name] } : prev
+    )
+    setData((prev) => (prev ? { ...prev, exemptions: [...(prev.exemptions ?? []), record] } : prev))
+    if (lockVisibleRef.current) {
+      lockVisibleRef.current = false
+      void window.api.lockHide()
+    }
+    showToast(`已为 ${name} 授予本次会话临时豁免（今日剩余 ${Math.max(0, quota - used - 1)} 次）`)
+    return true
+  }
+
+  const clearAllData = (): void => {
+    const prev = stateRef.current.data
+    if (!prev) return
+    setUndoSnapshot(prev)
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = window.setTimeout(() => setUndoSnapshot(null), 10000)
+    lockVisibleRef.current = false
+    void window.api.lockHide()
+    setTimer(null)
+    const base = createDefaultData()
+    setData({
+      ...base,
+      settings: { ...prev.settings, cooldownUntil: 0, ai: { ...prev.settings.ai, apiKeyConfigured: hasAiKey } }
+    })
+    showToast('已清空全部业务数据，10 秒内可撤销')
+  }
+
+  const undoClear = (): void => {
+    if (!undoSnapshot) return
+    setUndoSnapshot(undoSnapshot)
+    setData(undoSnapshot)
+    setUndoSnapshot(null)
+    if (undoTimerRef.current) window.clearTimeout(undoTimerRef.current)
+    showToast('已撤销清空操作')
+  }
+
+  useEffect(() => {
+    const toggle = (): void => {
+      const t = stateRef.current.timer
+      if (t) togglePause()
+      else startFocus()
+    }
+    const offTray = window.api.onTrayToggle(toggle)
+    const offShortcut = window.api.onShortcutToggle(toggle)
+    const offNotify = window.api.onNotificationClick((cardId) => {
+      const d = stateRef.current.data
+      if (!d || !cardId) return
+      const exists = d.plans.some((p) => p.id === cardId)
+      if (exists) startFocus(cardId)
+      else showToast('提醒关联的计划卡片已不存在')
+    })
+    return () => {
+      offTray()
+      offShortcut()
+      offNotify()
+    }
+  }, [])
+
   if (!data) {
     return (
       <div className="boot-screen">
@@ -411,7 +595,7 @@ export default function App(): JSX.Element {
               </span>
             </button>
           )}
-          <span>v{info?.appVersion ?? '0.2.0'} · 数据仅存本机</span>
+          <span>v{info?.appVersion ?? '0.3.0'} · 数据仅存本机</span>
         </div>
       </aside>
 
@@ -428,6 +612,7 @@ export default function App(): JSX.Element {
               onStart={startFocus}
               onTogglePause={togglePause}
               onEndEarly={endEarly}
+              onGrantExemption={grantExemption}
               onToast={showToast}
             />
           )}
@@ -441,17 +626,26 @@ export default function App(): JSX.Element {
               hasAiKey={hasAiKey}
               onMutate={mutate}
               onReplaceData={(d) => {
-                setData(mergeLoaded(d, hasAiKey))
+                setData(normalizeData(mergeLoaded(d, hasAiKey)))
                 setTimer(null)
                 lockVisibleRef.current = false
                 void window.api.lockHide()
               }}
+              onClearData={clearAllData}
               onToast={showToast}
             />
           )}
         </div>
       </main>
 
+      {undoSnapshot && (
+        <div className="undo-bar">
+          <span>已清空全部计划、会话与豁免记录</span>
+          <button className="btn btn-small btn-primary" type="button" onClick={undoClear}>
+            撤销（10 秒内）
+          </button>
+        </div>
+      )}
       {toast && <div className="toast">{toast}</div>}
     </div>
   )

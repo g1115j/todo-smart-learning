@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ActiveTimer, AppData, AppSettings } from '../../../shared/types'
-import { formatClock, formatMinutes, todayKey } from '../../../shared/domain'
+import { countExemptionsToday, formatClock, formatMinutes, todayKey } from '../../../shared/domain'
 
 interface Props {
   data: AppData
@@ -9,6 +9,7 @@ interface Props {
   onStart: (cardId?: string) => void
   onTogglePause: () => void
   onEndEarly: (reason: string) => void
+  onGrantExemption: (appName: string, reason: string) => boolean
   onToast: (msg: string) => void
 }
 
@@ -20,13 +21,16 @@ export default function FocusView({
   onMutate,
   onStart,
   onTogglePause,
-  onEndEarly
+  onEndEarly,
+  onGrantExemption
 }: Props): JSX.Element {
   const [selectedCard, setSelectedCard] = useState('')
   const [showEnd, setShowEnd] = useState(false)
   const [endReason, setEndReason] = useState(END_REASONS[0])
   const [now, setNow] = useState(Date.now())
   const [tick, setTick] = useState(0)
+  const [exemptionApp, setExemptionApp] = useState('')
+  const [exemptionReason, setExemptionReason] = useState('')
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -37,6 +41,10 @@ export default function FocusView({
   }, [])
 
   const s = data.settings
+  const exemptionQuota = Math.max(0, s.exemptionDailyQuota ?? 2)
+  const exemptionUsed = countExemptionsToday(data, now)
+  const exemptionLeft = Math.max(0, exemptionQuota - exemptionUsed)
+  const recentExemptions = [...(data.exemptions ?? [])].sort((a, b) => b.at - a.at).slice(0, 6)
   const cooldownLeft = Math.max(0, Math.ceil((s.cooldownUntil - now) / 1000))
   const update = (patch: Partial<AppSettings>): void => {
     onMutate((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
@@ -118,6 +126,48 @@ export default function FocusView({
               {timer.deepFocus && timer.phase === 'focus' && (
                 <div className="timer-hint">
                   深度专注已开启：切换到非白名单的分心应用时会立即弹出全屏遮罩并记录中断；白名单应用不受影响。
+                </div>
+              )}
+              {timer.deepFocus && timer.phase === 'focus' && (
+                <div className="exemption-box">
+                  <div className="exemption-head">
+                    <strong>临时豁免申请</strong>
+                    <span className="field-hint">
+                      今日配额 {exemptionUsed}/{exemptionQuota}，剩余 {exemptionLeft} 次
+                    </span>
+                  </div>
+                  <div className="exemption-form">
+                    <input
+                      className="input"
+                      placeholder="应用进程名，例如 wechat / chrome"
+                      value={exemptionApp}
+                      disabled={exemptionLeft === 0}
+                      onChange={(e) => setExemptionApp(e.target.value)}
+                    />
+                    <input
+                      className="input"
+                      placeholder="申请理由（必填，例：需要查看班级群通知）"
+                      value={exemptionReason}
+                      disabled={exemptionLeft === 0}
+                      onChange={(e) => setExemptionReason(e.target.value)}
+                    />
+                    <button
+                      className="btn btn-small btn-primary"
+                      type="button"
+                      disabled={exemptionLeft === 0}
+                      onClick={() => {
+                        if (onGrantExemption(exemptionApp, exemptionReason)) {
+                          setExemptionApp('')
+                          setExemptionReason('')
+                        }
+                      }}
+                    >
+                      {exemptionLeft === 0 ? '配额已用尽' : '授予本次豁免'}
+                    </button>
+                  </div>
+                  <p className="field-hint">
+                    豁免仅在当前会话生效，被豁免的应用不会被锁机遮挡；白名单变更在下次会话开始时生效。
+                  </p>
                 </div>
               )}
             </div>
@@ -251,6 +301,33 @@ export default function FocusView({
                       </span>
                       {x.interruptions > 0 && <span className="tag tag-priority-high">{x.interruptions} 次中断</span>}
                     </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="panel">
+            <div className="panel-title">临时豁免记录</div>
+            {recentExemptions.length === 0 ? (
+              <div className="empty-mini">暂无临时豁免记录。</div>
+            ) : (
+              <div className="session-list">
+                {recentExemptions.map((e) => (
+                  <div key={e.id} className="session-item">
+                    <div>
+                      <strong>{e.appName}</strong>
+                      <span className="session-time">
+                        {new Date(e.at).toLocaleString('zh-CN', {
+                          month: '2-digit',
+                          day: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })}
+                        {' · '}
+                        {e.reason}
+                      </span>
+                    </div>
+                    <span className="tag tag-instance">豁免</span>
                   </div>
                 ))}
               </div>

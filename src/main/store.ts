@@ -149,3 +149,27 @@ export async function exportTextFile(
     return { ok: false, error: err instanceof Error ? err.message : String(err) }
   }
 }
+
+export async function exportBinaryFile(
+  content: Buffer,
+  defaultName: string,
+  filterName: string,
+  ext: string
+): Promise<FileResult> {
+  const res = await dialog.showSaveDialog({
+    title: '导出报表',
+    defaultPath: defaultName,
+    filters: [{ name: filterName, extensions: [ext] }]
+  })
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true }
+  try {
+    await fs.writeFile(res.filePath, content)
+    return { ok: true, path: res.filePath }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+export function dataDirectory(): string {
+  return DATA_DIR
+}

@@ -13,6 +13,8 @@ export type PlanStatus = 'todo' | 'doing' | 'done'
 export type Priority = 'high' | 'medium' | 'low'
 export type CategoryType = 'productive' | 'distracting' | 'neutral'
 export type RangeKey = 'day' | 'week' | 'month'
+export type RepeatRule = 'none' | 'daily' | 'weekly'
+export type ThemeMode = 'dark' | 'light' | 'system'
 
 export interface SubTask {
   id: string
@@ -30,6 +32,9 @@ export interface PlanCard {
   notes: string
   status: PlanStatus
   subtasks: SubTask[]
+  repeat: RepeatRule
+  templateId?: string
+  instanceKey?: string
   createdAt: number
   updatedAt: number
 }
@@ -52,6 +57,15 @@ export interface InterruptionEvent {
   id: string
   sessionId: string
   at: number
+  appName: string
+  reason: string
+}
+
+export interface ExemptionRecord {
+  id: string
+  sessionId: string
+  at: number
+  date: string
   appName: string
   reason: string
 }
@@ -82,9 +96,16 @@ export interface AppSettings {
   remindersEnabled: boolean
   startReminderTime: string
   breakReminderMinutes: number
+  dndEnabled: boolean
+  dndStart: string
+  dndEnd: string
   whitelist: string[]
   autoStart: boolean
   dataRetentionDays: number
+  theme: ThemeMode
+  minimizeToTray: boolean
+  exemptionDailyQuota: number
+  globalShortcut: string
   ai: AISettings
 }
 
@@ -100,6 +121,7 @@ export interface AppData {
   plans: PlanCard[]
   sessions: FocusSession[]
   interruptions: InterruptionEvent[]
+  exemptions: ExemptionRecord[]
   rules: CategoryRule[]
   chat: ChatMessage[]
   settings: AppSettings
@@ -140,6 +162,21 @@ export interface FileResult {
 
 export interface ImportResult extends FileResult {
   data?: AppData
+}
+
+export interface AIStreamRequest {
+  id: string
+  req: AIRequest
+}
+
+export interface AIStreamDelta {
+  id: string
+  delta: string
+}
+
+export interface ShortcutResult {
+  ok: boolean
+  error?: string
 }
 
 export interface PlanDraft {

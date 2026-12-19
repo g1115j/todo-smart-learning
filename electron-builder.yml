@@ -1,0 +1,35 @@
+appId: com.g1115j.todo-smart-learning
+productName: TODO智能学习分析系统
+copyright: Copyright © 2026 g1115j
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/icon.png
+    to: icon.png
+asar: true
+win:
+  icon: build/icon.ico
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: TODO智能学习分析系统
+  uninstallDisplayName: TODO智能学习分析系统
+  deleteAppDataOnUninstall: false
+  artifactName: TODO-SmartLearning-${version}-Setup.${ext}
+portable:
+  artifactName: TODO-SmartLearning-${version}-Portable.${ext}

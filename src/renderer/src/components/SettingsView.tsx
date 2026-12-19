@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { AppData, AppSettings, CategoryRule, CategoryType } from '../../../shared/types'
+import { useEffect, useState } from 'react'
+import type { AppData, AppSettings, CategoryRule, CategoryType, ThemeMode } from '../../../shared/types'
 import { uid } from '../../../shared/domain'
 
 interface Props {
@@ -7,6 +7,7 @@ interface Props {
   hasAiKey: boolean
   onMutate: (fn: (d: AppData) => AppData) => void
   onReplaceData: (data: AppData) => void
+  onClearData: () => void
   onToast: (msg: string) => void
 }
 
@@ -21,6 +22,7 @@ export default function SettingsView({
   hasAiKey,
   onMutate,
   onReplaceData,
+  onClearData,
   onToast
 }: Props): JSX.Element {
   const s = data.settings
@@ -30,6 +32,39 @@ export default function SettingsView({
   const [ruleCategory, setRuleCategory] = useState<CategoryType>('productive')
   const [ruleNote, setRuleNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [shortcut, setShortcut] = useState(s.globalShortcut ?? '')
+  const [shortcutMsg, setShortcutMsg] = useState('')
+  const [dataDir, setDataDir] = useState('')
+
+  useEffect(() => {
+    setShortcut(s.globalShortcut ?? '')
+  }, [s.globalShortcut])
+
+  useEffect(() => {
+    window.api
+      .getDataDir()
+      .then((dir) => setDataDir(dir))
+      .catch(() => undefined)
+  }, [])
+
+  const saveShortcut = async (): Promise<void> => {
+    const accel = shortcut.trim()
+    setShortcutMsg('')
+    const res = await window.api.setShortcut(accel)
+    if (!res.ok) {
+      setShortcutMsg(res.error ?? '快捷键保存失败')
+      return
+    }
+    update({ globalShortcut: accel })
+    setShortcutMsg(accel ? `快捷键已生效：${accel}` : '已清除全局快捷键')
+    onToast(accel ? '全局快捷键已保存' : '已清除全局快捷键')
+  }
+
+  const clearData = (): void => {
+    if (!window.confirm('确认清空全部计划、会话记录、中断与豁免记录？此操作会先要求再次确认。')) return
+    if (!window.confirm('再次确认：清空后 10 秒内可撤销，超过 10 秒将无法恢复（设置与 AI 配置会保留）。')) return
+    onClearData()
+  }
 
   const update = (patch: Partial<AppSettings>): void => {
     onMutate((d) => ({ ...d, settings: { ...d.settings, ...patch } }))
@@ -133,6 +168,36 @@ export default function SettingsView({
               />
             </label>
           </div>
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={s.dndEnabled ?? false}
+              onChange={(e) => update({ dndEnabled: e.target.checked })}
+            />
+            <span>开启免打扰时段（时段内不发送计划提醒与休息提醒）</span>
+          </label>
+          {(s.dndEnabled ?? false) && (
+            <div className="form-grid">
+              <label className="field">
+                <span>免打扰开始时间</span>
+                <input
+                  className="input"
+                  type="time"
+                  value={s.dndStart ?? '22:00'}
+                  onChange={(e) => update({ dndStart: e.target.value || '22:00' })}
+                />
+              </label>
+              <label className="field">
+                <span>免打扰结束时间</span>
+                <input
+                  className="input"
+                  type="time"
+                  value={s.dndEnd ?? '08:00'}
+                  onChange={(e) => update({ dndEnd: e.target.value || '08:00' })}
+                />
+              </label>
+            </div>
+          )}
           <div className="inline-actions">
             <button
               className="btn btn-small"
@@ -141,7 +206,7 @@ export default function SettingsView({
             >
               发送测试通知
             </button>
-            <span className="field-hint">专注阶段结束进入休息时会自动发送护眼提醒。</span>
+            <span className="field-hint">专注阶段结束进入休息时会自动发送护眼提醒；支持跨午夜时段（如 22:00–08:00）。</span>
           </div>
         </section>
 
@@ -158,6 +223,19 @@ export default function SettingsView({
                 value={s.cooldownMinutes}
                 onChange={(e) =>
                   update({ cooldownMinutes: Math.min(10, Math.max(1, Number(e.target.value) || 3)) })
+                }
+              />
+            </label>
+            <label className="field">
+              <span>临时豁免每日配额（0–10 次）</span>
+              <input
+                className="input"
+                type="number"
+                min={0}
+                max={10}
+                value={s.exemptionDailyQuota ?? 2}
+                onChange={(e) =>
+                  update({ exemptionDailyQuota: Math.min(10, Math.max(0, Number(e.target.value) || 0)) })
                 }
               />
             </label>
@@ -264,19 +342,43 @@ export default function SettingsView({
         </section>
 
         <section className="panel">
-          <div className="panel-title">本地存储与备份（M6）</div>
-          <label className="field">
-            <span>数据保留天数</span>
+          <div className="panel-title">系统与常驻（FR-24）</div>
+          <div className="form-grid">
+            <label className="field">
+              <span>界面主题</span>
+              <select
+                className="input"
+                value={s.theme ?? 'dark'}
+                onChange={(e) => update({ theme: e.target.value as ThemeMode })}
+              >
+                <option value="dark">深色</option>
+                <option value="light">浅色</option>
+                <option value="system">跟随系统</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>全局快捷键（开始 / 暂停专注）</span>
+              <div className="subtask-editor">
+                <input
+                  className="input"
+                  placeholder="例如 CommandOrControl+Alt+F，留空表示禁用"
+                  value={shortcut}
+                  onChange={(e) => setShortcut(e.target.value)}
+                />
+                <button className="btn btn-small" type="button" onClick={() => void saveShortcut()}>
+                  保存
+                </button>
+              </div>
+            </label>
+          </div>
+          {shortcutMsg && <div className="inline-msg">{shortcutMsg}</div>}
+          <label className="checkbox-row">
             <input
-              className="input"
-              type="number"
-              min={30}
-              max={3650}
-              value={s.dataRetentionDays}
-              onChange={(e) =>
-                update({ dataRetentionDays: Math.min(3650, Math.max(30, Number(e.target.value) || 365)) })
-              }
+              type="checkbox"
+              checked={s.minimizeToTray !== false}
+              onChange={(e) => update({ minimizeToTray: e.target.checked })}
             />
+            <span>最小化到系统托盘（关闭窗口时隐藏到托盘，右键托盘菜单可退出）</span>
           </label>
           <label className="checkbox-row">
             <input
@@ -289,6 +391,26 @@ export default function SettingsView({
             />
             <span>开机自动启动</span>
           </label>
+          <p className="field-hint">
+            托盘菜单支持开始/暂停专注、打开主界面与退出；全局快捷键在应用最小化时同样生效。
+          </p>
+        </section>
+
+        <section className="panel">
+          <div className="panel-title">本地存储与备份（M6）</div>
+          <label className="field">
+            <span>数据保留天数（到期自动清理会话、中断与豁免记录）</span>
+            <input
+              className="input"
+              type="number"
+              min={30}
+              max={3650}
+              value={s.dataRetentionDays}
+              onChange={(e) =>
+                update({ dataRetentionDays: Math.min(3650, Math.max(30, Number(e.target.value) || 365)) })
+              }
+            />
+          </label>
           <div className="inline-actions">
             <button className="btn btn-small" type="button" disabled={busy} onClick={() => void exportBackup()}>
               导出备份（JSON）
@@ -296,9 +418,12 @@ export default function SettingsView({
             <button className="btn btn-small" type="button" disabled={busy} onClick={() => void importBackup()}>
               导入并恢复备份
             </button>
+            <button className="btn btn-small btn-danger" type="button" onClick={clearData}>
+              清空全部数据
+            </button>
           </div>
           <p className="field-hint">
-            数据保存在本机，每日自动留存一份备份并保留最近 7 份；导出备份不包含 AI 密钥明文。
+            数据保存在本机，每日自动留存一份备份并保留最近 7 份；导出备份不包含 AI 密钥明文。清空全部数据后 10 秒内可撤销。
           </p>
         </section>
 
@@ -310,11 +435,15 @@ export default function SettingsView({
           </div>
           <div className="info-row">
             <span>数据存储位置</span>
-            <strong>本机用户数据目录</strong>
+            <strong>{dataDir || '本机用户数据目录'}</strong>
           </div>
           <div className="info-row">
             <span>行为采集范围</span>
             <strong>仅时长 / 中断 / 科目</strong>
+          </div>
+          <div className="info-row">
+            <span>临时豁免配额</span>
+            <strong>每日 {s.exemptionDailyQuota ?? 2} 次（记录可在专注页查看）</strong>
           </div>
           <p className="field-hint">
             系统不采集键盘输入、剪贴板、完整窗口标题与页面内容；AI 请求仅发送用户主动输入的内容与统计汇总。

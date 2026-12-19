@@ -9,13 +9,26 @@ interface Props {
 
 export default function AnalyticsView({ data, onToast }: Props): JSX.Element {
   const [range, setRange] = useState<RangeKey>('day')
+  const [reportBusy, setReportBusy] = useState(false)
   const stats = useMemo(() => computeStats(data, range), [data, range])
   const maxSeries = Math.max(1, ...stats.series.map((s) => s.seconds))
   const maxSubject = Math.max(1, ...stats.subjects.map((s) => s.seconds))
+  const prevDelta =
+    stats.prevTotalSeconds > 0
+      ? Math.round(((stats.totalSeconds - stats.prevTotalSeconds) / stats.prevTotalSeconds) * 100)
+      : null
 
   const exportCsv = async (): Promise<void> => {
     const res = await window.api.exportCsv(csvFromData(data), `focus-report-${todayKey()}.csv`)
     if (res.ok) onToast('CSV 报表已导出')
+    else if (!res.canceled) onToast(`导出失败：${res.error ?? '未知错误'}`)
+  }
+
+  const exportReport = async (kind: 'pdf' | 'image'): Promise<void> => {
+    setReportBusy(true)
+    const res = await window.api.exportReport(kind, data, 'week')
+    setReportBusy(false)
+    if (res.ok) onToast(`周报已导出：${res.path ?? ''}`)
     else if (!res.canceled) onToast(`导出失败：${res.error ?? '未知错误'}`)
   }
 
@@ -26,9 +39,17 @@ export default function AnalyticsView({ data, onToast }: Props): JSX.Element {
           <h2>学习分析</h2>
           <p className="view-sub">所有数据均来自本地专注会话记录，仅采集时长、中断与科目分布，不保存窗口标题内容。</p>
         </div>
-        <button className="btn" type="button" onClick={() => void exportCsv()}>
-          导出 CSV 报表
-        </button>
+        <div className="inline-actions">
+          <button className="btn" type="button" disabled={reportBusy} onClick={() => void exportReport('pdf')}>
+            {reportBusy ? '导出中…' : '导出周报 PDF'}
+          </button>
+          <button className="btn" type="button" disabled={reportBusy} onClick={() => void exportReport('image')}>
+            导出周报图片
+          </button>
+          <button className="btn" type="button" onClick={() => void exportCsv()}>
+            导出 CSV 报表
+          </button>
+        </div>
       </div>
 
       <div className="tabs">
@@ -61,6 +82,13 @@ export default function AnalyticsView({ data, onToast }: Props): JSX.Element {
             <div className="kpi">
               <span className="kpi-label">总专注时长</span>
               <strong>{formatMinutes(stats.totalSeconds)}</strong>
+              <span className="kpi-sub">
+                {prevDelta === null
+                  ? '上一周期无记录'
+                  : prevDelta >= 0
+                    ? `较上一周期 +${prevDelta}%`
+                    : `较上一周期 ${prevDelta}%`}
+              </span>
             </div>
             <div className="kpi">
               <span className="kpi-label">会话数</span>

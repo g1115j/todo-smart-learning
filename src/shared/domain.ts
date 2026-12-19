@@ -9,6 +9,8 @@ import type {
   RangeKey
 } from './types'
 
+export const DEFAULT_GLOBAL_SHORTCUT = 'CommandOrControl+Alt+F'
+
 export const uid = (prefix = 'id'): string =>
   `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 
@@ -25,6 +27,7 @@ export function createDefaultData(): AppData {
     plans: [],
     sessions: [],
     interruptions: [],
+    exemptions: [],
     rules: [],
     chat: [],
     settings: {
@@ -37,9 +40,16 @@ export function createDefaultData(): AppData {
       remindersEnabled: true,
       startReminderTime: '09:00',
       breakReminderMinutes: 30,
+      dndEnabled: false,
+      dndStart: '22:00',
+      dndEnd: '08:00',
       whitelist: [],
       autoStart: false,
       dataRetentionDays: 365,
+      theme: 'dark',
+      minimizeToTray: true,
+      exemptionDailyQuota: 2,
+      globalShortcut: DEFAULT_GLOBAL_SHORTCUT,
       ai: {
         baseUrl: '',
         model: '',
@@ -244,12 +254,106 @@ export interface PeriodStats {
   scoreBreakdown: { label: string; value: string }[]
   series: { label: string; seconds: number }[]
   streak: number
+  prevTotalSeconds: number
+  prevFocusScore: number
 }
 
 function startOfDay(ts: number): number {
   const d = new Date(ts)
   d.setHours(0, 0, 0, 0)
   return d.getTime()
+}
+
+export function weekStartKey(ts: number = Date.now()): string {
+  const d = new Date(startOfDay(ts))
+  const day = d.getDay() === 0 ? 7 : d.getDay()
+  d.setDate(d.getDate() - (day - 1))
+  return todayKey(d.getTime())
+}
+
+export function weekEndKeyOf(ts: number = Date.now()): string {
+  const d = new Date(startOfDay(ts))
+  const day = d.getDay() === 0 ? 7 : d.getDay()
+  d.setDate(d.getDate() + (7 - day))
+  return todayKey(d.getTime())
+}
+
+/** 周期重复计划模板：按日/周生成实例，已存在的实例不会重复生成，历史实例保持不变 */
+export function ensureRecurringInstances(data: AppData, now: number = Date.now()): AppData {
+  const templates = data.plans.filter((p) => p.repeat === 'daily' || p.repeat === 'weekly')
+  if (templates.length === 0) return data
+  const dayKey = todayKey(now)
+  const weekKey = weekStartKey(now)
+  const weekEnd = weekEndKeyOf(now)
+  const existing = new Set(
+    data.plans
+      .filter((p) => p.templateId && p.instanceKey)
+      .map((p) => `${p.templateId}|${p.instanceKey}`)
+  )
+  const created: PlanCard[] = []
+  for (const tpl of templates) {
+    const instanceKey = tpl.repeat === 'daily' ? dayKey : weekKey
+    if (existing.has(`${tpl.id}|${instanceKey}`)) continue
+    created.push({
+      id: uid('plan'),
+      title: tpl.title,
+      subject: tpl.subject,
+      targetMinutes: tpl.targetMinutes,
+      dueDate: tpl.repeat === 'daily' ? dayKey : weekEnd,
+      priority: tpl.priority,
+      notes: tpl.notes,
+      status: 'todo',
+      subtasks: tpl.subtasks.map((s) => ({ id: uid('sub'), title: s.title, done: false })),
+      repeat: 'none',
+      templateId: tpl.id,
+      instanceKey,
+      createdAt: now,
+      updatedAt: now
+    })
+  }
+  if (created.length === 0) return data
+  return { ...data, plans: [...created, ...data.plans] }
+}
+
+/** 判断当前时间是否处于免打扰时段（支持跨午夜，如 22:00–08:00） */
+export function isWithinDnd(start: string, end: string, now: number = Date.now()): boolean {
+  const toMinutes = (value: string): number | null => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim())
+    if (!m) return null
+    const h = Number(m[1])
+    const min = Number(m[2])
+    if (h < 0 || h > 23 || min < 0 || min > 59) return null
+    return h * 60 + min
+  }
+  const s = toMinutes(start)
+  const e = toMinutes(end)
+  if (s === null || e === null || s === e) return false
+  const d = new Date(now)
+  const cur = d.getHours() * 60 + d.getMinutes()
+  return s < e ? cur >= s && cur < e : cur >= s || cur < e
+}
+
+export function countExemptionsToday(data: AppData, now: number = Date.now()): number {
+  const key = todayKey(now)
+  return (data.exemptions ?? []).filter((e) => e.date === key).length
+}
+
+/** 按数据保留天数清理会话、中断与豁免记录 */
+export function pruneOldData(data: AppData, now: number = Date.now()): AppData {
+  const days = Math.min(3650, Math.max(30, Math.round(data.settings.dataRetentionDays || 365)))
+  const cutoff = now - days * 86400000
+  const sessions = data.sessions.filter((s) => s.startedAt >= cutoff)
+  const keep = new Set(sessions.map((s) => s.id))
+  const interruptions = data.interruptions.filter((i) => i.at >= cutoff && (keep.has(i.sessionId) || !i.sessionId))
+  const exemptions = (data.exemptions ?? []).filter((e) => e.at >= cutoff)
+  if (
+    sessions.length === data.sessions.length &&
+    interruptions.length === data.interruptions.length &&
+    exemptions.length === (data.exemptions ?? []).length
+  ) {
+    return data
+  }
+  return { ...data, sessions, interruptions, exemptions }
 }
 
 function startOfWeek(ts: number): number {
@@ -274,8 +378,36 @@ function rangeBounds(range: RangeKey, now = Date.now()): { start: number; end: n
   return { start, end }
 }
 
+function previousBounds(range: RangeKey, now: number): { start: number; end: number } {
+  if (range === 'day') {
+    const start = startOfDay(now) - 86400000
+    return { start, end: start + 86400000 }
+  }
+  if (range === 'week') {
+    const start = startOfWeek(now) - 7 * 86400000
+    return { start, end: start + 7 * 86400000 }
+  }
+  const d = new Date(now)
+  const start = new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime()
+  const end = new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+  return { start, end }
+}
+
 export function computeStats(data: AppData, range: RangeKey, now = Date.now()): PeriodStats {
-  const { start, end } = rangeBounds(range, now)
+  const cur = rangeBounds(range, now)
+  const current = computeCore(data, range, cur.start, cur.end, now)
+  const prevB = previousBounds(range, now)
+  const prev = computeCore(data, range, prevB.start, prevB.end, now)
+  return { ...current, prevTotalSeconds: prev.totalSeconds, prevFocusScore: prev.focusScore }
+}
+
+function computeCore(
+  data: AppData,
+  range: RangeKey,
+  start: number,
+  end: number,
+  now: number
+): PeriodStats {
   const sessions = data.sessions.filter((s) => s.startedAt >= start && s.startedAt < end)
   const sessionIds = new Set(sessions.map((s) => s.id))
   const interruptions = data.interruptions.filter(
@@ -352,7 +484,9 @@ export function computeStats(data: AppData, range: RangeKey, now = Date.now()): 
       { label: '基线调整', value: '-10' }
     ],
     series,
-    streak
+    streak,
+    prevTotalSeconds: 0,
+    prevFocusScore: 0
   }
 }
 
@@ -504,6 +638,7 @@ export function draftToCard(draft: PlanDraft): PlanCard {
     notes: draft.notes,
     status: 'todo',
     subtasks: draft.subtasks.map((t) => ({ id: uid('sub'), title: t, done: false })),
+    repeat: 'none',
     createdAt: now,
     updatedAt: now
   }
