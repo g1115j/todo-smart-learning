@@ -1700,9 +1700,12 @@ textarea {
 /* ---------- 多色调主题（v0.4.0：深色 / 蓝白 / 灰白 / 浅色调 / 护眼绿） ---------- */
 :root[data-theme='blue'] {
   --bg: #eaf2ff;
-  --panel: #ffffff;
-  --panel-hover: #f2f7ff;
+  --bg-end: #f5f9ff;
+  --panel: #f5f9ff;
+  --panel-top: #ffffff;
+  --panel-hover: #eef5ff;
   --border: #c9dbf5;
+  --border-soft: #dbe7f8;
   --text: #12233c;
   --muted: #54708f;
   --primary: #1f6feb;
@@ -1711,6 +1714,7 @@ textarea {
   --danger: #d94848;
   --warn: #ad6800;
   --surface: #ffffff;
+  --sidebar-end: #f2f7ff;
   --surface-soft: #e4eefc;
   --input-bg: #ffffff;
   --track-bg: #d7e5fa;
@@ -1722,13 +1726,17 @@ textarea {
   --bubble-bg: #e4eefc;
   --btn-hover-border: #a6c2ec;
   --scroll-thumb: #b4cbea;
+  --panel-shadow: 0 14px 34px -24px rgba(31, 111, 235, 0.35);
 }
 
 :root[data-theme='gray'] {
   --bg: #f2f3f5;
-  --panel: #ffffff;
-  --panel-hover: #f5f6f8;
+  --bg-end: #f7f8fa;
+  --panel: #f8f9fa;
+  --panel-top: #ffffff;
+  --panel-hover: #f1f3f5;
   --border: #d8dce2;
+  --border-soft: #e4e7eb;
   --text: #1f242c;
   --muted: #6a7280;
   --primary: #4b5563;
@@ -1737,6 +1745,7 @@ textarea {
   --danger: #c94a4a;
   --warn: #9a6b00;
   --surface: #ffffff;
+  --sidebar-end: #f8f9fa;
   --surface-soft: #eceef1;
   --input-bg: #ffffff;
   --track-bg: #e3e6ea;
@@ -1748,13 +1757,17 @@ textarea {
   --bubble-bg: #eceef1;
   --btn-hover-border: #b6bcc6;
   --scroll-thumb: #c3c8d0;
+  --panel-shadow: 0 14px 34px -24px rgba(31, 41, 55, 0.28);
 }
 
 :root[data-theme='light'] {
   --bg: #f7f4ef;
-  --panel: #fffdf9;
-  --panel-hover: #f8f3ec;
+  --bg-end: #f2ede4;
+  --panel: #faf6ef;
+  --panel-top: #fffefb;
+  --panel-hover: #f4eee4;
   --border: #e5ddd1;
+  --border-soft: #ece4d8;
   --text: #2b2824;
   --muted: #7c7367;
   --primary: #7468e8;
@@ -1763,6 +1776,7 @@ textarea {
   --danger: #cc4b4b;
   --warn: #a56a00;
   --surface: #fffdf9;
+  --sidebar-end: #f6f1e8;
   --surface-soft: #f2ede5;
   --input-bg: #fffdf9;
   --track-bg: #ebe3d8;
@@ -1774,13 +1788,17 @@ textarea {
   --bubble-bg: #f2ede5;
   --btn-hover-border: #d5c9b8;
   --scroll-thumb: #d0c5b6;
+  --panel-shadow: 0 14px 34px -24px rgba(92, 74, 48, 0.3);
 }
 
 :root[data-theme='green'] {
   --bg: #cfe8d0;
-  --panel: #e6f4e7;
-  --panel-hover: #d9f0db;
+  --bg-end: #c8e3ca;
+  --panel: #e3f2e4;
+  --panel-top: #f0faf1;
+  --panel-hover: #d8eeda;
   --border: #a9cfa8;
+  --border-soft: #c3dfc3;
   --text: #1c3323;
   --muted: #4c6b54;
   --primary: #2f8f4e;
@@ -1789,6 +1807,7 @@ textarea {
   --danger: #c0392b;
   --warn: #8f6200;
   --surface: #d9f0db;
+  --sidebar-end: #d0e9d2;
   --surface-soft: #d3ecd5;
   --input-bg: #eef9ee;
   --track-bg: #b7d9b9;
@@ -1800,15 +1819,43 @@ textarea {
   --bubble-bg: #d3ecd5;
   --btn-hover-border: #8fbc91;
   --scroll-thumb: #9cc49e;
+  --panel-shadow: 0 14px 34px -24px rgba(28, 74, 42, 0.35);
 }
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) body {
-  background: radial-gradient(1100px 560px at 20% -10%, var(--g1) 0%, transparent 60%),
-    radial-gradient(900px 500px at 95% 0%, var(--g2) 0%, transparent 55%), var(--bg);
+  background: radial-gradient(1100px 560px at 20% -10%, var(--g1) 0%, transparent 62%),
+    radial-gradient(900px 520px at 95% 0%, var(--g2) 0%, transparent 58%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-end) 100%);
 }
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .sidebar {
-  background: var(--surface);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--sidebar-end) 100%);
+}
+
+/* 浅色系内部面板与卡片：柔和渐变 + 轻投影，替代原深色半透明底 */
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .panel {
+  background: linear-gradient(160deg, var(--panel-top) 0%, var(--panel) 78%);
+  border-color: var(--border-soft);
+  box-shadow: var(--panel-shadow);
+}
+
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .kanban-col {
+  background: var(--surface-soft);
+  border-color: var(--border-soft);
+  box-shadow: var(--panel-shadow);
+}
+
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .plan-card {
+  background: var(--panel-top);
+  border-color: var(--border-soft);
+}
+
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .plan-card:hover {
+  border-color: var(--primary);
+}
+
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .btn:not(.btn-primary):not(.btn-danger) {
+  background: var(--input-bg);
 }
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .input {
@@ -1850,7 +1897,7 @@ textarea {
 }
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .modal {
-  background: var(--panel);
+  background: var(--panel-top);
   border-color: var(--border);
 }
 
@@ -1860,9 +1907,15 @@ textarea {
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .toast,
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .undo-bar {
-  background: var(--panel);
+  background: var(--panel-top);
   color: var(--text);
   border-color: var(--primary);
+}
+
+:root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .nav-code {
+  background: var(--tab-active-bg);
+  border-color: var(--border);
+  color: var(--primary);
 }
 
 :root:is([data-theme='blue'], [data-theme='gray'], [data-theme='light'], [data-theme='green']) .info-row strong,
